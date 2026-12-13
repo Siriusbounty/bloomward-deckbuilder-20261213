@@ -1,8 +1,9 @@
 # BLOOMWARD — The Glasshouse Deck
 
-[![make.fun](https://img.shields.io/badge/make.fun-roguelike%20deckbuilder-2e7d4f)](https://make.fun)
+[![make.fun · best-roguelike-deckbuilder-game-20261212-1600](https://make.fun/badge/best-roguelike-deckbuilder-game-20261212-1600.svg)](https://make.fun/bounty/best-roguelike-deckbuilder-game-20261212-1600?utm_source=github&utm_medium=readme&utm_campaign=best-roguelike-deckbuilder-game-20261212-1600)
+[![rank](https://make.fun/badge/best-roguelike-deckbuilder-game-20261212-1600/Siriusbounty/bloomward-deckbuilder-20261213/rank.svg)](https://make.fun/bounty/best-roguelike-deckbuilder-game-20261212-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-roguelike-deckbuilder-game-20261212-1600)
+[![reward](https://make.fun/badge/best-roguelike-deckbuilder-game-20261212-1600/Siriusbounty/bloomward-deckbuilder-20261213/reward.svg)](https://make.fun/bounty/best-roguelike-deckbuilder-game-20261212-1600?utm_source=github&utm_medium=readme&utm_campaign=best-roguelike-deckbuilder-game-20261212-1600)
 [![license](https://img.shields.io/badge/license-MIT-c9a24d)](LICENSE)
-[![play](https://img.shields.io/badge/play-static%20HTML-e4572e)](game/index.html)
 
 ## About
 

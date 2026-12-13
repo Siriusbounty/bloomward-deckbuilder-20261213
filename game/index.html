@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BLOOMWARD — The Glasshouse Deck</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body { height: 100%; background: #0b2018; overflow: hidden;
+    font-family: Georgia, 'Times New Roman', serif; color: #f6ecd2; }
+  #wrap { height: 100%; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(120% 120% at 50% 0%, #17402e 0%, #0b2018 70%); }
+  #stage { position: relative; width: 768px; height: 480px; flex: none; overflow: hidden;
+    border-radius: 10px; box-shadow: 0 18px 60px rgba(0,0,0,.65), 0 0 0 3px #c9a24d;
+    background: linear-gradient(180deg, #bfe3d2 0%, #8fc7a8 34%, #4e8a63 62%, #2c5c40 100%); }
+  canvas#scene { position: absolute; inset: 0; width: 768px; height: 480px; }
+  .vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(90% 90% at 50% 42%, transparent 55%, rgba(6,26,17,.55) 100%); }
+
+  /* ---------- top bar ---------- */
+  #topbar { position: absolute; top: 0; left: 0; right: 0; height: 46px; z-index: 30;
+    display: flex; align-items: center; gap: 10px; padding: 0 12px;
+    background: linear-gradient(180deg, rgba(9,34,23,.92), rgba(9,34,23,.78));
+    border-bottom: 2px solid #c9a24d; }
+  #title { font-size: 21px; letter-spacing: 3px; font-weight: bold; color: #ffe9a8;
+    text-shadow: 0 2px 0 #6b4d12; white-space: nowrap; }
+  #title small { display: block; font-size: 8.5px; letter-spacing: 2.6px; color: #b9d9c2;
+    font-weight: normal; margin-top: -2px; }
+  .pill { display: flex; align-items: center; gap: 5px; background: rgba(246,236,210,.12);
+    border: 1px solid rgba(201,162,77,.75); border-radius: 999px; padding: 3px 10px;
+    font-size: 13px; font-weight: bold; white-space: nowrap; }
+  .pill .lab { font-size: 9px; letter-spacing: 1.4px; color: #cfe6d4; font-weight: normal; }
+  #hpPill { color: #ffb3a0; } #seedPill { color: #ffe9a8; } #deckPill { color: #cfe6d4; }
+  #minimap { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+  #minimap .lab { font-size: 9px; letter-spacing: 1.6px; color: #cfe6d4; margin-right: 2px; }
+  .mnode { width: 15px; height: 15px; border-radius: 50%; border: 2px solid #c9a24d;
+    background: #123626; color: #ffe9a8; font-size: 9px; line-height: 12px; text-align: center; }
+  .mnode.done { background: #c9a24d; color: #123626; }
+  .mnode.now { background: #e4572e; border-color: #ffe9a8; color: #fff; box-shadow: 0 0 9px #ffb347; }
+  .mnode.boss { border-radius: 3px; transform: rotate(45deg); }
+  .mnode.boss span { display: block; transform: rotate(-45deg); }
+  .mline { width: 8px; height: 2px; background: rgba(201,162,77,.7); }
+
+  /* ---------- combatants ---------- */
+  #arena { position: absolute; inset: 46px 0 128px 0; z-index: 10; }
+  .fighter { position: absolute; bottom: 6px; width: 170px; text-align: center;
+    transition: transform .16s ease, filter .16s ease; }
+  .fighter svg { width: 150px; height: 178px; filter: drop-shadow(0 10px 8px rgba(0,0,0,.4)); }
+  .fighter .shadow { width: 118px; height: 20px; margin: -14px auto 0; border-radius: 50%;
+    background: radial-gradient(50% 50% at 50% 50%, rgba(4,20,12,.55), transparent 70%); }
+  #hero { left: 26px; }
+  .enemy { cursor: pointer; }
+  .enemy:hover svg { filter: drop-shadow(0 10px 8px rgba(0,0,0,.4)) brightness(1.12); }
+  .enemy.targetable svg { filter: drop-shadow(0 0 14px #ffd23f) brightness(1.15); }
+  .enemy.dead { opacity: 0; transform: translateY(16px) scale(.9); pointer-events: none; }
+  .fname { display: inline-block; margin-top: 1px; padding: 1px 10px; border-radius: 999px;
+    background: rgba(9,34,23,.85); border: 1px solid #c9a24d; font-size: 12.5px;
+    letter-spacing: .6px; color: #ffe9a8; font-weight: bold; }
+  .hpbar { width: 128px; height: 15px; margin: 4px auto 0; border-radius: 8px; overflow: hidden;
+    background: rgba(9,34,23,.85); border: 1.5px solid #0a2417; position: relative; }
+  .hpfill { height: 100%; background: linear-gradient(180deg, #ff8a66, #d63c1e); transition: width .3s; }
+  .hpfill.hero { background: linear-gradient(180deg, #9fe870, #3f9e4d); }
+  .hptext { position: absolute; inset: 0; font-size: 11px; font-weight: bold; line-height: 14px;
+    color: #fff; text-shadow: 0 1px 2px #000; }
+  .badges { display: flex; gap: 4px; justify-content: center; margin-top: 4px; min-height: 20px; }
+  .badge { font-size: 11px; font-weight: bold; padding: 1px 7px; border-radius: 999px;
+    background: rgba(246,236,210,.94); color: #173d28; border: 1px solid #8a6d2a; }
+  .badge.block { background: #bcd8ff; } .badge.poison { background: #cdeeb0; }
+  .badge.weak { background: #e6c8ff; } .badge.vuln { background: #ffc9b0; }
+  .intent { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); z-index: 5;
+    display: flex; align-items: center; gap: 4px; padding: 3px 11px; border-radius: 999px;
+    background: #fff7dd; color: #7a1f0d; border: 2px solid #d63c1e; font-size: 14px; font-weight: bold;
+    box-shadow: 0 3px 8px rgba(0,0,0,.35); white-space: nowrap; }
+  .intent.buff { color: #1d5c33; border-color: #3f9e4d; }
+  .intent .ilab { font-size: 8.5px; letter-spacing: 1.2px; color: #8a6d2a; }
+  .hitflash { animation: shake .3s ease; }
+  @keyframes shake { 25% { transform: translateX(-6px); } 60% { transform: translateX(5px); } }
+  .floater { position: absolute; z-index: 40; font-size: 24px; font-weight: bold; color: #ffd23f;
+    text-shadow: 0 2px 3px #000; pointer-events: none; animation: rise 1s ease forwards; }
+  @keyframes rise { to { transform: translateY(-44px); opacity: 0; } }
+
+  /* ---------- bottom: energy, hand, piles ---------- */
+  #bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 140px; z-index: 20;
+    background: linear-gradient(180deg, transparent, rgba(7,28,18,.88) 34%); }
+  #energy { position: absolute; left: 16px; bottom: 16px; width: 76px; height: 76px; z-index: 26;
+    border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 35% 30%, #fff3b0, #ffb347 55%, #e4572e 100%);
+    border: 3px solid #ffe9a8; box-shadow: 0 0 22px rgba(255,179,71,.75), 0 6px 14px rgba(0,0,0,.5);
+    color: #5c2408; }
+  #energy b { font-size: 27px; line-height: 1; }
+  #energy span { font-size: 8.5px; letter-spacing: 2px; font-weight: bold; }
+  #piles { position: absolute; left: 98px; bottom: 14px; z-index: 26; display: flex; gap: 8px; }
+  .pile { width: 45px; height: 64px; border-radius: 7px; text-align: center; padding-top: 7px;
+    background: linear-gradient(160deg, #1d5c33, #0f3520); border: 2px solid #c9a24d;
+    box-shadow: 3px 3px 0 rgba(0,0,0,.35); color: #ffe9a8; }
+  .pile b { display: block; font-size: 19px; }
+  .pile span { font-size: 8px; letter-spacing: 1.4px; color: #b9d9c2; }
+  .pile.discard { background: linear-gradient(160deg, #5c4a1d, #352a0f); }
+  #endTurn { position: absolute; right: 10px; bottom: 30px; z-index: 26; cursor: pointer;
+    padding: 11px 14px; border-radius: 12px; border: 2.5px solid #ffe9a8;
+    background: linear-gradient(180deg, #e4572e, #b23a17); color: #fff7dd;
+    font-family: inherit; font-size: 16px; font-weight: bold; letter-spacing: 1px;
+    box-shadow: 0 6px 16px rgba(0,0,0,.5); }
+  #endTurn:hover { filter: brightness(1.12); }
+  #endTurn small { display: block; font-size: 9px; letter-spacing: 1.6px; opacity: .85; }
+  #hand { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+    display: flex; justify-content: center; z-index: 24; }
+  .card { width: 98px; height: 136px; margin: 0 -6px; border-radius: 10px; cursor: pointer;
+    position: relative; transform-origin: 50% 130%; transition: transform .14s ease, filter .14s;
+    background: linear-gradient(170deg, #fff7dd, #f0dfae); color: #2c2410;
+    border: 2.5px solid #8a6d2a; box-shadow: 0 8px 18px rgba(0,0,0,.5); overflow: hidden; }
+  .card:hover, .card.selected { transform: translateY(-30px) scale(1.13) !important; z-index: 9;
+    filter: brightness(1.05); }
+  .card.selected { border-color: #ffd23f; box-shadow: 0 0 0 3px #ffd23f, 0 12px 24px rgba(0,0,0,.55); }
+  .card.unaffordable { filter: grayscale(.55) brightness(.82); }
+  .card .cost { position: absolute; top: -3px; left: -3px; width: 30px; height: 30px; z-index: 3;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 35% 30%, #fff3b0, #ffb347 60%, #e4572e);
+    border: 2px solid #8a6d2a; font-size: 17px; font-weight: bold; color: #5c2408; }
+  .card .cname { padding: 6px 4px 3px 26px; font-size: 11.5px; font-weight: bold; line-height: 1.05;
+    letter-spacing: 0; min-height: 30px; overflow-wrap: break-word; }
+  .card .art { height: 52px; margin: 0 6px; border-radius: 6px; border: 1.5px solid rgba(90,66,18,.55);
+    display: flex; align-items: center; justify-content: center; font-size: 36px; color: #fff7dd;
+    text-shadow: 0 2px 5px rgba(0,0,0,.5); }
+  .card .ctype { text-align: center; font-size: 8.5px; letter-spacing: 2px; color: #8a6d2a;
+    font-weight: bold; padding: 3px 0 1px; }
+  .card .ctext { text-align: center; font-size: 11.5px; line-height: 1.22; padding: 0 7px; }
+  .card .ctext b { color: #b23a17; }
+  #hint { position: absolute; left: 50%; bottom: 148px; transform: translateX(-50%); z-index: 25;
+    padding: 3px 14px; border-radius: 999px; background: rgba(9,34,23,.85);
+    border: 1px solid rgba(201,162,77,.8); font-size: 12.5px; color: #ffe9a8; white-space: nowrap; }
+
+  /* ---------- overlays: map / reward / end ---------- */
+  .overlay { position: absolute; inset: 46px 0 0 0; z-index: 35; display: none;
+    background: linear-gradient(180deg, rgba(8,30,20,.55), rgba(8,30,20,.88)); }
+  .overlay.on { display: block; }
+  .ovtitle { text-align: center; margin-top: 18px; font-size: 30px; letter-spacing: 4px;
+    color: #ffe9a8; text-shadow: 0 3px 0 #6b4d12; font-weight: bold; }
+  .ovsub { text-align: center; font-size: 14px; color: #d8ecd9; margin-top: 4px; font-style: italic; }
+  #mapNodes { position: relative; width: 680px; height: 270px; margin: 12px auto 0; }
+  .room { position: absolute; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 35% 30%, #2e7d4f, #123626); border: 3px solid #c9a24d;
+    color: #ffe9a8; font-size: 22px; cursor: default; box-shadow: 0 6px 16px rgba(0,0,0,.5); }
+  .room span { font-size: 7.5px; letter-spacing: .6px; font-weight: bold; width: 58px;
+    text-align: center; line-height: 1.15; }
+  .room.done { filter: grayscale(.7) brightness(.75); }
+  .room.next { cursor: pointer; border-color: #ffd23f; box-shadow: 0 0 20px #ffb347; animation: pulse 1.2s infinite; }
+  .room.bossroom { width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 14px;
+    background: radial-gradient(circle at 35% 30%, #7a3b8f, #2c1440); font-size: 32px; }
+  @keyframes pulse { 50% { transform: scale(1.09); } }
+  #rewardCards { display: flex; gap: 22px; justify-content: center; margin-top: 22px; }
+  #rewardCards .card { width: 138px; height: 186px; margin: 0; }
+  #rewardCards .card .art { height: 74px; font-size: 50px; }
+  #rewardCards .card .cname { font-size: 16px; min-height: 38px; }
+  #rewardCards .card .ctext { font-size: 14px; }
+  .bigbtn { display: block; margin: 20px auto 0; cursor: pointer; padding: 11px 30px;
+    border-radius: 12px; border: 2.5px solid #ffe9a8; background: linear-gradient(180deg, #2e7d4f, #17402e);
+    color: #fff7dd; font-family: inherit; font-size: 16px; font-weight: bold; letter-spacing: 1px; }
+  .bigbtn:hover { filter: brightness(1.15); }
+  #log { position: absolute; left: 12px; top: 54px; z-index: 15; width: 236px; background: rgba(9,34,23,.72); border: 1px solid rgba(201,162,77,.6); border-radius: 9px; padding: 6px 9px; font-size: 11.5px;
+    color: #eaf5e4; text-shadow: 0 1px 3px #000; line-height: 1.45; pointer-events: none; }
+  #log div { opacity: .92; }
+  #log:empty { display: none; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <canvas id="scene" width="768" height="480"></canvas>
+  <div class="vignette"></div>
+  <div id="topbar">
+    <div id="title">BLOOMWARD<small>THE GLASSHOUSE DECK</small></div>
+    <div class="pill" id="hpPill">♥ <span id="hpText">72/72</span></div>
+    <div class="pill" id="seedPill">✿ <span id="seedText">60</span><span class="lab">SEEDS</span></div>
+    <div class="pill" id="deckPill">▤ <span id="deckText">12</span><span class="lab">DECK</span></div>
+    <div id="minimap"><span class="lab">MAP</span></div>
+  </div>
+  <div id="log"></div>
+  <div id="arena"></div>
+  <div id="hint">Click a card, then an enemy · E = end turn</div>
+  <div id="bottom">
+    <div id="energy"><b id="energyText">3/3</b><span>SUNLIGHT</span></div>
+    <div id="piles">
+      <div class="pile"><b id="drawText">7</b><span>DRAW</span></div>
+      <div class="pile discard"><b id="discardText">0</b><span>DISCARD</span></div>
+    </div>
+    <div id="hand"></div>
+    <button id="endTurn">END TURN<small>ENEMIES ACT ▸</small></button>
+  </div>
+  <div class="overlay" id="mapOverlay">
+    <div class="ovtitle">THE GLASSHOUSE MAP</div>
+    <div class="ovsub">Eight rooms of glass and green — the Frostwidow waits in the Cold Frame.</div>
+    <div id="mapNodes"></div>
+  </div>
+  <div class="overlay" id="rewardOverlay">
+    <div class="ovtitle">THE BED BLOOMS</div>
+    <div class="ovsub">Victory. Choose one card to graft into your deck.</div>
+    <div id="rewardCards"></div>
+    <button class="bigbtn" id="skipReward">SKIP ▸ TO THE MAP</button>
+  </div>
+  <div class="overlay" id="endOverlay">
+    <div class="ovtitle" id="endTitle">SPRING RETURNS</div>
+    <div class="ovsub" id="endText"></div>
+    <button class="bigbtn" id="restartBtn">↻ NEW RUN</button>
+  </div>
+</div></div>
+<script>
+'use strict';
+/* BLOOMWARD — a roguelike deckbuilder. You are the Warden of a great glasshouse;
+   the Pest Court has moved into the flowerbeds. Build a deck of seed, tool and
+   sunlight cards, read enemy intents, and clear eight rooms to the Cold Frame. */
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+let seed = parseInt(params.get('seed') || '20261213', 10);
+function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const pick = (a) => a[Math.floor(rnd() * a.length)];
+
+/* ---------------- cards ---------------- */
+const CARDS = {
+  shears:   { name: 'Pruning Shears', cost: 1, type: 'ATTACK', glyph: '✂', hue: ['#e4572e', '#8f2d10'], target: true,
+              text: 'Deal <b>7</b> damage.', play: (g, t) => g.hit(t, 7) },
+  thorn:    { name: 'Thorn Lash', cost: 1, type: 'ATTACK', glyph: '❦', hue: ['#2e7d4f', '#123626'], target: true,
+              text: 'Deal <b>4</b> damage twice.', play: (g, t) => { g.hit(t, 4); g.hit(t, 4); } },
+  glass:    { name: 'Glass Shield', cost: 1, type: 'SKILL', glyph: '⛨', hue: ['#4d96c9', '#1d4d6b'],
+              text: 'Gain <b>9</b> Block.', play: (g) => g.block(9) },
+  sunbeam:  { name: 'Sunbeam', cost: 2, type: 'ATTACK', glyph: '☀', hue: ['#ffb347', '#c96a12'], target: true,
+              text: 'Deal <b>12</b>. Apply <b>2</b> Vulnerable.', play: (g, t) => { g.hit(t, 12); t.vuln += 2; } },
+  seedbomb: { name: 'Seed Bomb', cost: 2, type: 'ATTACK', glyph: '✿', hue: ['#c94d8f', '#6b1d4d'],
+              text: 'Deal <b>7</b> to ALL enemies.', play: (g) => g.enemies.forEach((e) => g.hit(e, 7)) },
+  photo:    { name: 'Photosynthesis', cost: 1, type: 'SKILL', glyph: '☘', hue: ['#7ec850', '#2e6b1d'],
+              text: 'Draw <b>2</b> cards. Gain <b>1</b> Sunlight.', play: (g) => { g.draw(2); g.energy += 1; } },
+  snare:    { name: 'Root Snare', cost: 1, type: 'SKILL', glyph: '⚓', hue: ['#8a6d2a', '#4d3a10'], target: true,
+              text: 'Apply <b>2</b> Weak. Gain <b>5</b> Block.', play: (g, t) => { t.weak += 2; g.block(5); } },
+  rain:     { name: 'Rain Barrel', cost: 1, type: 'SKILL', glyph: '☂', hue: ['#4d7ec9', '#1d356b'],
+              text: 'Heal <b>5</b>. Gain <b>5</b> Block.', play: (g) => { g.heal(5); g.block(5); } },
+  pollen:   { name: 'Pollen Burst', cost: 0, type: 'SKILL', glyph: '✺', hue: ['#ffd23f', '#b8860b'], target: true,
+              text: 'Apply <b>3</b> Poison.', play: (g, t) => { t.poison += 3; } },
+  hedge:    { name: 'Hedge Wall', cost: 2, type: 'SKILL', glyph: '♣', hue: ['#1d5c33', '#0a2417'],
+              text: 'Gain <b>16</b> Block.', play: (g) => g.block(16) },
+  moon:     { name: 'Moonflower', cost: 1, type: 'ATTACK', glyph: '☾', hue: ['#7a3b8f', '#2c1440'], target: true,
+              text: 'Deal <b>5</b>. Apply <b>4</b> Poison.', play: (g, t) => { g.hit(t, 5); t.poison += 4; } },
+  trellis:  { name: 'Trellis Strike', cost: 1, type: 'ATTACK', glyph: '♜', hue: ['#a0522d', '#5c2d10'], target: true,
+              text: 'Deal <b>6</b> + your Block ÷ 2.', play: (g, t) => g.hit(t, 6 + Math.floor(g.heroBlock / 2)) },
+  apple:    { name: 'Golden Apple', cost: 0, type: 'SKILL', glyph: '❀', hue: ['#e4b33c', '#8a5c10'],
+              text: 'Heal <b>4</b>. Draw <b>1</b>.', play: (g) => { g.heal(4); g.draw(1); } },
+  compost:  { name: 'Compost Heap', cost: 0, type: 'SKILL', glyph: '♻', hue: ['#6b8f3c', '#354d1d'],
+              text: 'Gain <b>2</b> Sunlight. Exhaust.', exhaust: true, play: (g) => { g.energy += 2; } },
+  storm:    { name: 'Glasshouse Storm', cost: 3, type: 'ATTACK', glyph: '⚡', hue: ['#3c5a8f', '#14263f'],
+              text: 'Deal <b>11</b> to ALL. Gain <b>8</b> Block.', play: (g) => { g.enemies.forEach((e) => g.hit(e, 11)); g.block(8); } },
+};
+const REWARD_POOL = ['sunbeam', 'seedbomb', 'photo', 'moon', 'hedge', 'storm', 'trellis', 'compost', 'apple', 'rain'];
+const STARTER = ['shears', 'shears', 'shears', 'shears', 'thorn', 'glass', 'glass', 'glass', 'snare', 'pollen', 'rain', 'photo'];
+
+/* ---------------- enemies ---------------- */
+function enemyArt(kind, main, dark, accent) {
+  const eye = '<circle cx="62" cy="66" r="6" fill="#fff"/><circle cx="88" cy="66" r="6" fill="#fff"/>' +
+              '<circle cx="63" cy="67" r="3" fill="#141414"/><circle cx="87" cy="67" r="3" fill="#141414"/>';
+  const bodies = {
+    aphid: `<ellipse cx="75" cy="104" rx="42" ry="48" fill="${main}"/><ellipse cx="75" cy="118" rx="28" ry="32" fill="${accent}" opacity=".55"/>
+      <path d="M48 62 Q30 26 12 20 M102 62 Q120 26 138 20" stroke="${dark}" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <circle cx="12" cy="20" r="7" fill="${accent}"/><circle cx="138" cy="20" r="7" fill="${accent}"/>
+      <path d="M36 108 L8 128 M114 108 L142 128 M40 140 L14 162 M110 140 L136 162" stroke="${dark}" stroke-width="6" stroke-linecap="round"/>
+      <path d="M58 92 Q75 104 92 92" stroke="${dark}" stroke-width="4" fill="none" stroke-linecap="round"/>${eye}
+      <path d="M52 34 L62 16 L75 30 L88 16 L98 34 L92 44 L58 44 Z" fill="#ffd23f" stroke="#8a6d2a" stroke-width="2"/>`,
+    snail: `<path d="M18 152 Q20 104 62 96 L118 96 Q140 96 140 122 L140 152 Z" fill="${main}"/>
+      <circle cx="66" cy="88" r="46" fill="${dark}"/><circle cx="66" cy="88" r="34" fill="${main}"/>
+      <circle cx="66" cy="88" r="22" fill="${accent}"/><circle cx="66" cy="88" r="10" fill="${dark}"/>
+      <path d="M122 96 Q128 58 116 40 M136 100 Q146 66 140 44" stroke="${main}" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <circle cx="116" cy="38" r="8" fill="#fff"/><circle cx="140" cy="42" r="8" fill="#fff"/>
+      <circle cx="117" cy="39" r="3.5" fill="#141414"/><circle cx="141" cy="43" r="3.5" fill="#141414"/>
+      <path d="M112 128 Q126 136 138 128" stroke="${dark}" stroke-width="4" fill="none" stroke-linecap="round"/>`,
+    moth: `<path d="M72 78 Q6 30 8 96 Q10 140 70 118 Z" fill="${main}"/><path d="M78 78 Q144 30 142 96 Q140 140 80 118 Z" fill="${main}"/>
+      <circle cx="38" cy="84" r="13" fill="${accent}"/><circle cx="112" cy="84" r="13" fill="${accent}"/>
+      <circle cx="38" cy="84" r="6" fill="${dark}"/><circle cx="112" cy="84" r="6" fill="${dark}"/>
+      <ellipse cx="75" cy="104" rx="17" ry="46" fill="${dark}"/>
+      <path d="M66 62 Q48 30 30 26 M84 62 Q102 30 120 26" stroke="${dark}" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <circle cx="75" cy="58" r="15" fill="${main}"/>${eye.replaceAll('cy="66"', 'cy="56"').replaceAll('cy="67"', 'cy="57"')}
+      <path d="M64 146 L75 162 L86 146" fill="${accent}"/>`,
+    golem: `<path d="M34 158 L40 84 Q42 58 75 56 Q108 58 110 84 L116 158 Z" fill="${main}"/>
+      <circle cx="75" cy="44" r="24" fill="${dark}"/>
+      <path d="M40 92 Q10 104 14 140 M110 92 Q140 104 136 140" stroke="${main}" stroke-width="17" fill="none" stroke-linecap="round"/>
+      <path d="M52 70 Q40 40 20 34 M98 70 Q112 42 132 38" stroke="${accent}" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <circle cx="20" cy="34" r="8" fill="${accent}"/><circle cx="132" cy="38" r="8" fill="${accent}"/>
+      <circle cx="64" cy="42" r="5" fill="#ffd23f"/><circle cx="86" cy="42" r="5" fill="#ffd23f"/>
+      <path d="M58 108 Q75 98 92 108 M50 132 Q75 122 100 132" stroke="${dark}" stroke-width="5" fill="none"/>
+      <path d="M75 78 l7 14 l-7 14 l-7 -14 Z" fill="#ffd23f"/>`,
+    wasp: `<ellipse cx="75" cy="112" rx="30" ry="44" fill="${main}"/>
+      <path d="M47 96 Q75 108 103 96 M45 122 Q75 134 105 122" stroke="${dark}" stroke-width="10" fill="none"/>
+      <path d="M75 156 L64 178 L86 178 Z" fill="${dark}"/>
+      <path d="M58 76 Q14 44 20 84 Q24 108 58 96 Z" fill="#eaf6ff" opacity=".8"/>
+      <path d="M92 76 Q136 44 130 84 Q126 108 92 96 Z" fill="#eaf6ff" opacity=".8"/>
+      <circle cx="75" cy="58" r="21" fill="${dark}"/>${eye.replaceAll('cy="66"', 'cy="56"').replaceAll('cy="67"', 'cy="57"')}
+      <path d="M62 40 Q48 18 32 16 M88 40 Q102 18 118 16" stroke="${dark}" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <path d="M104 96 L140 66" stroke="#c9ccd4" stroke-width="5" stroke-linecap="round"/>
+      <path d="M140 66 l-16 2 l10 10 Z" fill="#e8ecf4"/>`,
+  };
+  return `<svg viewBox="0 0 150 182">${bodies[kind] || bodies.aphid}</svg>`;
+}
+const FOES = {
+  aphid: { name: 'Aphid Courtier', hp: 34, art: () => enemyArt('aphid', '#7ec850', '#2e6b1d', '#cdeeb0'),
+           moves: [{ kind: 'attack', n: 7 }, { kind: 'attack', n: 9 }, { kind: 'buff', n: 2 }] },
+  snail: { name: 'Snail Herald', hp: 46, art: () => enemyArt('snail', '#e4a33c', '#8a5c10', '#ffe9a8'),
+           moves: [{ kind: 'attack', n: 8 }, { kind: 'guard', n: 10 }, { kind: 'attack', n: 11 }] },
+  moth:  { name: 'Moth Duchess', hp: 40, art: () => enemyArt('moth', '#b388d9', '#4d2a6b', '#ffd9ec'),
+           moves: [{ kind: 'attack', n: 10 }, { kind: 'poison', n: 3 }, { kind: 'attack', n: 13 }] },
+  golem: { name: 'Bramble Golem', hp: 62, art: () => enemyArt('golem', '#4e8a63', '#1d4030', '#9fe870'),
+           moves: [{ kind: 'attack', n: 12 }, { kind: 'guard', n: 14 }, { kind: 'attack', n: 16 }] },
+  wasp:  { name: 'Wasp Lancer', hp: 38, art: () => enemyArt('wasp', '#ffd23f', '#2c2410', '#fff3b0'),
+           moves: [{ kind: 'attack', n: 9 }, { kind: 'attack', n: 7, hits: 2 }, { kind: 'buff', n: 2 }] },
+  frost: { name: 'FROSTWIDOW', hp: 128, art: () => enemyArt('moth', '#a8d4f0', '#1d3a5c', '#ffffff'),
+           moves: [{ kind: 'attack', n: 14 }, { kind: 'poison', n: 4 }, { kind: 'attack', n: 10, hits: 2 }, { kind: 'guard', n: 16 }] },
+};
+const ROOMS = [
+  { kind: 'battle', icon: '⚔', label: 'FERN BED', foes: ['aphid', 'aphid'] },
+  { kind: 'battle', icon: '⚔', label: 'ORCHID ROW', foes: ['snail', 'aphid'] },
+  { kind: 'rest',   icon: '☕', label: 'POTTING SHED' },
+  { kind: 'battle', icon: '⚔', label: 'ROSE COURT', foes: ['moth', 'wasp'] },
+  { kind: 'elite',  icon: '♞', label: 'BRAMBLE MAZE', foes: ['golem'] },
+  { kind: 'battle', icon: '⚔', label: 'PALM HOUSE', foes: ['wasp', 'moth', 'aphid'] },
+  { kind: 'rest',   icon: '☕', label: 'SEED VAULT' },
+  { kind: 'boss',   icon: '♛', label: 'COLD FRAME', foes: ['frost'] },
+];
+/* ---------------- scene painting ---------------- */
+function paintScene(roomIdx) {
+  const c = $('scene').getContext('2d');
+  const sky = c.createLinearGradient(0, 0, 0, 480);
+  const boss = roomIdx === 7;
+  sky.addColorStop(0, boss ? '#cfe6f5' : '#d8f0dc');
+  sky.addColorStop(.45, boss ? '#8fb8d9' : '#9fd0ae');
+  sky.addColorStop(.75, boss ? '#4d7a9e' : '#5c9a6e');
+  sky.addColorStop(1, boss ? '#2c4d6b' : '#2c5c40');
+  c.fillStyle = sky; c.fillRect(0, 0, 768, 480);
+  // sun / cold moon
+  const sun = c.createRadialGradient(640, 84, 6, 640, 84, 130);
+  sun.addColorStop(0, boss ? 'rgba(240,248,255,.95)' : 'rgba(255,243,176,.95)');
+  sun.addColorStop(.25, boss ? 'rgba(200,228,250,.55)' : 'rgba(255,217,102,.55)');
+  sun.addColorStop(1, 'rgba(255,217,102,0)');
+  c.fillStyle = sun; c.fillRect(480, 0, 288, 260);
+  c.beginPath(); c.arc(640, 84, 34, 0, 7); c.fillStyle = boss ? '#f2f8ff' : '#ffe98a'; c.fill();
+  // glasshouse arches
+  c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 5;
+  for (let i = 0; i < 5; i++) {
+    const x = 70 + i * 160;
+    c.beginPath(); c.moveTo(x - 78, 400); c.quadraticCurveTo(x, 6, x + 78, 400); c.stroke();
+  }
+  c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 3;
+  [120, 210, 300].forEach((y) => { c.beginPath(); c.moveTo(0, y); c.lineTo(768, y - 26); c.stroke(); });
+  // distant beds and topiary
+  const greens = boss ? ['#3c6484', '#2c4d6b', '#1d3a52'] : ['#3f7d52', '#2e6b42', '#1d5233'];
+  greens.forEach((g, layer) => {
+    c.fillStyle = g; c.beginPath(); c.moveTo(0, 480);
+    for (let x = 0; x <= 768; x += 48) {
+      const y = 356 + layer * 30 + Math.sin(x * .02 + layer * 2.1) * 13;
+      c.lineTo(x, y);
+    }
+    c.lineTo(768, 480); c.closePath(); c.fill();
+  });
+  // flower dots
+  const petal = ['#ff8fab', '#ffd23f', '#ffffff', '#c94d8f', '#ffb347'];
+  let s = 987654321;
+  const srnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = 0; i < 130; i++) {
+    c.beginPath();
+    c.arc(srnd() * 768, 372 + srnd() * 96, 2 + srnd() * 3.4, 0, 7);
+    c.fillStyle = petal[i % petal.length]; c.globalAlpha = .5 + srnd() * .5; c.fill();
+  }
+  c.globalAlpha = 1;
+  // hanging vines
+  c.strokeStyle = boss ? 'rgba(220,240,255,.65)' : 'rgba(29,92,51,.75)'; c.lineWidth = 3;
+  for (let i = 0; i < 9; i++) {
+    const x = 36 + i * 88, len = 56 + (i % 4) * 26;
+    c.beginPath(); c.moveTo(x, 44);
+    c.quadraticCurveTo(x + 14, 44 + len * .6, x - 4, 44 + len); c.stroke();
+    c.beginPath(); c.ellipse(x - 4, 48 + len, 9, 5, .7, 0, 7);
+    c.fillStyle = boss ? '#cfe6f5' : '#57a86b'; c.fill();
+  }
+  // stone path
+  c.fillStyle = 'rgba(240,230,200,.34)';
+  c.beginPath(); c.moveTo(300, 480); c.lineTo(430, 352); c.lineTo(520, 352); c.lineTo(700, 480);
+  c.closePath(); c.fill();
+}
+
+/* ---------------- hero art ---------------- */
+function heroArt() {
+  return `<svg viewBox="0 0 150 182">
+    <path d="M42 176 L50 96 Q52 70 75 68 Q98 70 100 96 L108 176 Z" fill="#1d5c33"/>
+    <path d="M50 96 L75 176 L100 96 L92 88 L75 150 L58 88 Z" fill="#f6ecd2"/>
+    <path d="M42 176 L50 96 L58 88 L62 176 Z" fill="#2e7d4f"/>
+    <path d="M108 176 L100 96 L92 88 L88 176 Z" fill="#2e7d4f"/>
+    <circle cx="75" cy="52" r="21" fill="#f2c79b"/>
+    <path d="M48 48 Q50 22 75 20 Q100 22 102 48 L112 52 Q114 58 106 58 L44 58 Q36 58 38 52 Z" fill="#c9a24d"/>
+    <path d="M54 34 Q75 26 96 34 L96 44 Q75 37 54 44 Z" fill="#8a6d2a"/>
+    <circle cx="68" cy="52" r="3" fill="#2c2410"/><circle cx="82" cy="52" r="3" fill="#2c2410"/>
+    <path d="M68 63 Q75 68 82 63" stroke="#8a5c3c" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <circle cx="60" cy="60" r="4" fill="#f0a08a" opacity=".7"/><circle cx="90" cy="60" r="4" fill="#f0a08a" opacity=".7"/>
+    <path d="M52 92 Q26 104 22 128" stroke="#1d5c33" stroke-width="15" fill="none" stroke-linecap="round"/>
+    <path d="M98 92 Q124 82 132 58" stroke="#1d5c33" stroke-width="15" fill="none" stroke-linecap="round"/>
+    <path d="M132 58 L146 22 M132 58 L118 26" stroke="#c9ccd4" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="132" cy="60" r="6" fill="#8a6d2a"/>
+    <path d="M6 128 h34 l-5 30 h-24 Z" fill="#4d96c9"/>
+    <path d="M40 134 l18 -8 l3 8 l-18 6 Z" fill="#2c6b96"/>
+    <path d="M12 128 q11 -14 22 0" stroke="#2c6b96" stroke-width="5" fill="none"/>
+    <path d="M60 108 h30" stroke="#c9a24d" stroke-width="7"/>
+    <circle cx="75" cy="108" r="7" fill="#ffd23f" stroke="#8a6d2a" stroke-width="2"/>
+    <path d="M75 96 l3 6 l-3 6 l-3 -6 Z" fill="#e4572e"/>
+  </svg>`;
+}
+
+/* ---------------- game state ---------------- */
+const G = {
+  room: 0, hp: 72, maxHp: 72, seeds: 60, deck: [...STARTER],
+  drawPile: [], hand: [], discard: [], energy: 3, heroBlock: 0,
+  enemies: [], selected: -1, over: false, logLines: [],
+  log(msg) { this.logLines.unshift(msg); this.logLines = this.logLines.slice(0, 5);
+             $('log').innerHTML = this.logLines.map((l) => `<div>${l}</div>`).join(''); },
+  block(n) { this.heroBlock += n; this.log(`⛨ Warden gains ${n} Block.`); },
+  heal(n) { this.hp = Math.min(this.maxHp, this.hp + n); this.log(`❀ Warden heals ${n}.`); },
+  draw(n) { for (let i = 0; i < n; i++) {
+      if (!this.drawPile.length) { this.drawPile = shuffle(this.discard); this.discard = []; }
+      if (this.drawPile.length && this.hand.length < 10) this.hand.push(this.drawPile.pop());
+    } },
+  hit(e, n) {
+    if (!e || e.hp <= 0) return;
+    let dmg = n;
+    if (e.vuln > 0) dmg = Math.floor(dmg * 1.5);
+    const absorbed = Math.min(e.block, dmg);
+    e.block -= absorbed; dmg -= absorbed; e.hp -= dmg;
+    this.float(e.el, '-' + (dmg + absorbed), dmg > 0 ? '#ffd23f' : '#bcd8ff');
+    if (e.el) { e.el.classList.remove('hitflash'); void e.el.offsetWidth; e.el.classList.add('hitflash'); }
+    this.log(`⚔ ${e.name} takes ${dmg + absorbed}.`);
+  },
+  float(el, text, color) {
+    if (!el) return;
+    const f = document.createElement('div');
+    f.className = 'floater'; f.textContent = text; f.style.color = color;
+    f.style.left = '56px'; f.style.top = '34px';
+    el.appendChild(f); setTimeout(() => f.remove(), 1000);
+  },
+};
+
+function makeEnemy(kind) {
+  const base = FOES[kind];
+  const scale = kind === 'frost' ? 1 : 1 + G.room * 0.07;
+  const hp = Math.round(base.hp * scale);
+  return { kind, name: base.name, hp, maxHp: hp, block: 0, poison: 0, weak: 0, vuln: 0,
+           str: 0, moveIdx: Math.floor(rnd() * base.moves.length), el: null };
+}
+function intentOf(e) { return FOES[e.kind].moves[e.moveIdx % FOES[e.kind].moves.length]; }
+function intentHtml(e) {
+  const m = intentOf(e);
+  if (m.kind === 'attack') {
+    const n = Math.max(1, m.n + e.str - (e.weak > 0 ? 2 : 0));
+    return `<div class="intent"><span class="ilab">INTENT</span>⚔ ${n}${m.hits ? '×' + m.hits : ''}</div>`;
+  }
+  if (m.kind === 'guard') return `<div class="intent buff"><span class="ilab">INTENT</span>⛨ ${m.n}</div>`;
+  if (m.kind === 'poison') return `<div class="intent buff"><span class="ilab">INTENT</span>☠ ${m.n}</div>`;
+  return `<div class="intent buff"><span class="ilab">INTENT</span>▲ STR +${m.n}</div>`;
+}
+
+function cardHtml(id, idx, inHand) {
+  const c = CARDS[id];
+  const fan = inHand ? (idx - (G.hand.length - 1) / 2) : 0;
+  const style = inHand ? `style="transform: rotate(${fan * 4.5}deg) translateY(${Math.abs(fan) * 7}px)"` : '';
+  const cls = ['card'];
+  if (inHand && c.cost > G.energy) cls.push('unaffordable');
+  if (inHand && idx === G.selected) cls.push('selected');
+  return `<div class="${cls.join(' ')}" ${style} data-card="${id}" data-idx="${idx}">
+    <div class="cost">${c.cost}</div>
+    <div class="cname">${c.name}</div>
+    <div class="art" style="background: linear-gradient(150deg, ${c.hue[0]}, ${c.hue[1]})">${c.glyph}</div>
+    <div class="ctype">${c.type}</div>
+    <div class="ctext">${c.text}</div>
+  </div>`;
+}
+
+function render() {
+  $('hpText').textContent = `${Math.max(0, G.hp)}/${G.maxHp}`;
+  $('seedText').textContent = G.seeds;
+  $('deckText').textContent = G.deck.length;
+  $('drawText').textContent = G.drawPile.length;
+  $('discardText').textContent = G.discard.length;
+  $('energyText').textContent = `${G.energy}/3`;
+  // minimap
+  $('minimap').innerHTML = '<span class="lab">MAP</span>' + ROOMS.map((r, i) =>
+    `${i ? '<div class="mline"></div>' : ''}<div class="mnode ${i < G.room ? 'done' : i === G.room ? 'now' : ''} ${r.kind === 'boss' ? 'boss' : ''}"><span>${r.icon}</span></div>`
+  ).join('');
+  // arena
+  const arena = $('arena');
+  const heroBadges = [
+    G.heroBlock ? `<span class="badge block">⛨ ${G.heroBlock} Block</span>` : '',
+    `<span class="badge">✿ Room ${G.room + 1}/8 · ${ROOMS[G.room].label}</span>`,
+  ].join('');
+  let html = `<div class="fighter" id="hero">${heroArt()}<div class="shadow"></div>
+    <div><span class="fname">THE WARDEN</span></div>
+    <div class="hpbar"><div class="hpfill hero" style="width:${Math.max(0, G.hp / G.maxHp * 100)}%"></div>
+    <div class="hptext">♥ ${Math.max(0, G.hp)}/${G.maxHp}</div></div>
+    <div class="badges">${heroBadges}</div></div>`;
+  const spots = G.enemies.length === 1 ? [470] : G.enemies.length === 2 ? [368, 548] : [300, 452, 584];
+  G.enemies.forEach((e, i) => {
+    const badges = [
+      e.block ? `<span class="badge block">⛨ ${e.block}</span>` : '',
+      e.poison ? `<span class="badge poison">☠ ${e.poison}</span>` : '',
+      e.weak ? `<span class="badge weak">▼ Weak ${e.weak}</span>` : '',
+      e.vuln ? `<span class="badge vuln">◎ Vuln ${e.vuln}</span>` : '',
+      e.str ? `<span class="badge">▲ Str +${e.str}</span>` : '',
+    ].join('');
+    html += `<div class="fighter enemy ${e.hp <= 0 ? 'dead' : ''} ${G.selected >= 0 && e.hp > 0 ? 'targetable' : ''}"
+        data-enemy="${i}" style="left:${spots[i]}px">
+      ${e.hp > 0 ? intentHtml(e) : ''}${FOES[e.kind].art()}<div class="shadow"></div>
+      <div><span class="fname">${e.name}</span></div>
+      <div class="hpbar"><div class="hpfill" style="width:${Math.max(0, e.hp / e.maxHp * 100)}%"></div>
+      <div class="hptext">♥ ${Math.max(0, e.hp)}/${e.maxHp}</div></div>
+      <div class="badges">${badges}</div></div>`;
+  });
+  arena.innerHTML = html;
+  G.enemies.forEach((e, i) => { e.el = arena.querySelector(`[data-enemy="${i}"]`); });
+  $('hand').innerHTML = G.hand.map((id, i) => cardHtml(id, i, true)).join('');
+  $('hint').textContent = G.selected >= 0
+    ? `Choose a target for ${CARDS[G.hand[G.selected]].name} — or press Esc.`
+    : 'Click a card, then an enemy · E = end turn';
+  arena.querySelectorAll('.enemy').forEach((el) => {
+    el.addEventListener('click', () => playSelectedOn(G.enemies[+el.dataset.enemy]));
+  });
+  $('hand').querySelectorAll('.card').forEach((el) => {
+    el.addEventListener('click', () => clickCard(+el.dataset.idx));
+  });
+}
+
+function clickCard(idx) {
+  if (G.over) return;
+  const id = G.hand[idx]; if (!id) return;
+  const c = CARDS[id];
+  if (c.cost > G.energy) { G.log('☀ Not enough Sunlight.'); return; }
+  if (c.target) { G.selected = G.selected === idx ? -1 : idx; render(); return; }
+  resolveCard(idx, null);
+}
+function playSelectedOn(enemy) {
+  if (G.selected < 0 || !enemy || enemy.hp <= 0) return;
+  resolveCard(G.selected, enemy);
+}
+function resolveCard(idx, target) {
+  const id = G.hand[idx], c = CARDS[id];
+  G.energy -= c.cost;
+  G.hand.splice(idx, 1);
+  G.selected = -1;
+  c.play(G, target);
+  if (!c.exhaust) G.discard.push(id);
+  G.log(`✿ Played ${c.name}.`);
+  render();
+  checkBattleEnd();
+}
+function checkBattleEnd() {
+  if (G.over) return;
+  if (G.hp <= 0) { endRun(false); return; }
+  if (G.enemies.length && G.enemies.every((e) => e.hp <= 0)) {
+    G.over = true;
+    const gain = 18 + G.room * 6;
+    G.seeds += gain;
+    G.log(`✿ Room cleared! +${gain} seeds.`);
+    setTimeout(() => { if (G.room === 7) endRun(true); else showReward(); }, 650);
+  }
+}
+function endTurn() {
+  if (G.over) return;
+  G.selected = -1;
+  G.discard.push(...G.hand); G.hand = [];
+  for (const e of G.enemies) {
+    if (e.hp <= 0) continue;
+    if (e.poison > 0) { e.hp -= e.poison; G.log(`☠ Poison bites ${e.name} for ${e.poison}.`); e.poison--; }
+    if (e.hp <= 0) continue;
+    const m = intentOf(e);
+    e.block = 0;
+    if (m.kind === 'attack') {
+      const hits = m.hits || 1;
+      for (let h = 0; h < hits; h++) {
+        let dmg = Math.max(1, m.n + e.str - (e.weak > 0 ? 2 : 0));
+        const absorbed = Math.min(G.heroBlock, dmg);
+        G.heroBlock -= absorbed; dmg -= absorbed; G.hp -= dmg;
+        G.log(`⚔ ${e.name} hits for ${dmg + absorbed}${absorbed ? ` (${absorbed} blocked)` : ''}.`);
+      }
+    } else if (m.kind === 'guard') { e.block += m.n; G.log(`⛨ ${e.name} guards (${m.n}).`); }
+    else if (m.kind === 'poison') { G.hp -= m.n; G.log(`☠ ${e.name} spores sting for ${m.n}.`); }
+    else { e.str += m.n; G.log(`▲ ${e.name} grows stronger (+${m.n} Str).`); }
+    e.moveIdx++;
+    if (e.weak > 0) e.weak--;
+    if (e.vuln > 0) e.vuln--;
+  }
+  render();
+  if (G.hp <= 0) { endRun(false); return; }
+  if (G.enemies.every((e) => e.hp <= 0)) { checkBattleEnd(); return; }
+  G.heroBlock = 0;
+  G.energy = 3;
+  G.draw(5);
+  render();
+}
+$('endTurn').addEventListener('click', endTurn);
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') { G.selected = -1; render(); }
+  else if (ev.key === 'e' || ev.key === 'E') endTurn();
+  else if (/^[1-9]$/.test(ev.key)) clickCard(+ev.key - 1);
+});
+
+/* ---------------- rooms, reward, map ---------------- */
+function startRoom(idx) {
+  G.room = idx; G.over = false; G.selected = -1;
+  $('mapOverlay').classList.remove('on');
+  $('rewardOverlay').classList.remove('on');
+  $('endOverlay').classList.remove('on');
+  paintScene(idx);
+  const room = ROOMS[idx];
+  if (room.kind === 'rest') {
+    const healed = Math.min(20, G.maxHp - G.hp);
+    G.hp += healed; G.seeds += 25;
+    G.log(`☕ ${room.label}: healed ${healed}, +25 seeds.`);
+    G.enemies = []; G.hand = []; G.heroBlock = 0; G.energy = 3;
+    render(); setTimeout(showMap, 900); return;
+  }
+  G.enemies = room.foes.map(makeEnemy);
+  G.drawPile = shuffle([...G.deck]);
+  G.discard = []; G.hand = []; G.heroBlock = 0; G.energy = 3;
+  G.draw(5);
+  G.log(`✿ Room ${idx + 1}: ${room.label}. Read the intents!`);
+  render();
+}
+function showReward() {
+  const offers = shuffle([...REWARD_POOL]).slice(0, 3);
+  $('rewardCards').innerHTML = offers.map((id, i) => cardHtml(id, i, false)).join('');
+  $('rewardCards').querySelectorAll('.card').forEach((el) => {
+    el.addEventListener('click', () => {
+      G.deck.push(el.dataset.card);
+      G.log(`✿ Grafted ${CARDS[el.dataset.card].name} into the deck.`);
+      $('rewardOverlay').classList.remove('on');
+      showMap();
+    });
+  });
+  $('rewardOverlay').classList.add('on');
+  render();
+}
+$('skipReward').addEventListener('click', () => { $('rewardOverlay').classList.remove('on'); showMap(); });
+function showMap() {
+  const pos = [[70, 210], [150, 96], [232, 196], [316, 84], [402, 190], [486, 80], [566, 188], [638, 128]];
+  let lines = '<svg width="680" height="270" style="position:absolute;inset:0">';
+  for (let i = 0; i < pos.length - 1; i++) {
+    lines += `<path d="M${pos[i][0]} ${pos[i][1]} Q ${(pos[i][0] + pos[i + 1][0]) / 2} ${Math.min(pos[i][1], pos[i + 1][1]) - 34} ${pos[i + 1][0]} ${pos[i + 1][1]}"
+      stroke="#c9a24d" stroke-width="3" stroke-dasharray="7 6" fill="none"/>`;
+  }
+  lines += '</svg>';
+  $('mapNodes').innerHTML = lines + ROOMS.map((r, i) =>
+    `<div class="room ${i <= G.room ? 'done' : ''} ${i === G.room + 1 ? 'next' : ''} ${r.kind === 'boss' ? 'bossroom' : ''}"
+       data-room="${i}" style="left:${pos[i][0]}px;top:${pos[i][1]}px">${r.icon}<span>${r.label}</span></div>`
+  ).join('');
+  $('mapNodes').querySelectorAll('.room.next').forEach((el) => {
+    el.addEventListener('click', () => startRoom(+el.dataset.room));
+  });
+  $('mapOverlay').classList.add('on');
+  render();
+}
+function endRun(won) {
+  G.over = true;
+  $('endTitle').textContent = won ? '❀ SPRING RETURNS ❀' : 'THE GLASS GOES DARK';
+  $('endText').textContent = won
+    ? `The Frostwidow melts, and every bed in the glasshouse blooms at once. Deck of ${G.deck.length} cards, ${G.seeds} seeds gathered.`
+    : `The Pest Court keeps the glasshouse… this time. You reached room ${G.room + 1} of 8 with a deck of ${G.deck.length}.`;
+  $('endOverlay').classList.add('on');
+  render();
+}
+$('restartBtn').addEventListener('click', () => location.reload());
+
+/* ---------------- boot + screenshot scenes ---------------- */
+function boot() {
+  const shot = params.get('shot');
+  if (shot === 'map') {
+    G.room = 2; G.hp = 58; G.seeds = 132; G.deck = [...STARTER, 'sunbeam', 'moon'];
+    paintScene(2); G.enemies = []; G.hand = []; G.drawPile = [...G.deck];
+    render(); showMap(); return;
+  }
+  if (shot === 'reward') {
+    G.room = 3; G.hp = 49; G.seeds = 188; G.deck = [...STARTER, 'sunbeam', 'seedbomb'];
+    paintScene(3); G.enemies = []; G.hand = []; G.drawPile = [...G.deck];
+    render(); showReward(); return;
+  }
+  if (shot === 'boss') {
+    G.room = 7; G.hp = 54; G.seeds = 264; G.deck = [...STARTER, 'sunbeam', 'moon', 'storm', 'hedge', 'photo'];
+    G.enemies = [makeEnemy('frost')];
+    G.enemies[0].hp = 96; G.enemies[0].poison = 5; G.enemies[0].vuln = 1;
+    G.drawPile = shuffle([...G.deck]); G.hand = [];
+    G.hand = ['storm', 'moon', 'glass', 'photo', 'shears'];
+    G.heroBlock = 9; G.energy = 3;
+    paintScene(7); G.log('♛ The Cold Frame. The Frostwidow spreads her wings.');
+    render(); return;
+  }
+  // cover / normal start: room 1, a hand that shows the whole game at a glance
+  G.room = 0;
+  G.enemies = [makeEnemy('aphid'), makeEnemy('snail')];
+  G.enemies[0].moveIdx = 0; G.enemies[1].moveIdx = 0;
+  G.drawPile = shuffle([...G.deck]);
+  G.hand = ['shears', 'thorn', 'glass', 'pollen', 'photo'];
+  G.drawPile = ['shears', 'shears', 'glass', 'glass', 'snare', 'rain', 'shears'];
+  G.heroBlock = 0; G.energy = 3;
+  paintScene(0);
+  G.log('✿ The Pest Court has taken the Fern Bed. Drive them out!');
+  render();
+}
+boot();
+window.__shotReady = true;
+</script>
+</body>
+</html>
